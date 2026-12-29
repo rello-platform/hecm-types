@@ -316,6 +316,10 @@ export interface HecmFamily {
         homeValue: number;
         balance: number;
         left: number;
+        /** v0.6.0. What is open on the line of credit in that year, if they leave it: the chosen plan's own line, without what
+         *  the plan draws at closing or keeps for its payments, grown until then. In a year that `projection.growingLocTrajectory`
+         *  has, the same figure. 0 for a plan without a line. Not part of `left`: money nobody drew isn't owed. */
+        creditLine: number;
     }>;
 }
 /**
