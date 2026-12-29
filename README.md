@@ -40,7 +40,10 @@ Milo's compute now **always** returns the full v2 envelope (a v1-only caller rec
 | `HecmInput` | Engine input — v1 fields + optional/nullable v2 additive fields |
 | `HecmRecommendationCore` | v1 core (12 fields) — the Rello read/persist subset |
 | `HecmRecommendation` | Full envelope = core + required v2 blocks (Milo's return shape) |
-| `HecmRecommendResponse` | Milo `/api/hecm/recommend` HTTP envelope (`{ success, data, error? }`) |
+| `HecmRecommendResponse` | Milo `/api/hecm/recommend` HTTP envelope (`{ success, data, error?, noAnswer? }`) |
+| `HecmNoAnswer` `HecmMissingInput` | Why `data` is null; `could_not_be_read` is never "doesn't fit" (v0.5.0) |
+| `HecmPrincipalLimitAge` `HecmFamily` | Present only when `spouseAge` / `homeGrowthPct` were sent (v0.5.0) |
+| `HecmPurchase` `HecmReplacement` `HecmRepairs` `HecmMix` | Present only when `purchase` / `existingReverse` / `repairsEstimate` / `mix` were sent (v0.5.0). A Milo without them ignores the box: no block in the answer = not worked out |
 | `HecmDistributionType` | Payment-plan union (`LUMP_SUM` … `MODIFIED`) |
 | `HecmSheetPremiumBand` | One PLU band forwarded from the PFP reverse rate-sheet |
 | `HecmDistribution` `HecmCosts` `HecmFirstYear` `HecmLesa` `HecmProjection` `HecmDerivedCoverage` `HecmHomesafeRouting` | The v2 output blocks |

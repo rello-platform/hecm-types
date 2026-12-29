@@ -119,6 +119,47 @@ export interface HecmInput {
         propertyChargesFallback?: number | null;
         lesaResidualIncomeShortfallThreshold?: number | null;
     } | null;
+    /** Age in whole years of a spouse who does NOT borrow (18 to 120). HUD takes the youngest of the borrowers and
+     *  an eligible spouse for the loan amount (24 CFR 206.3). A spouse who borrows belongs in `borrowerAge`. */
+    spouseAge?: number | null;
+    /** Whether that spouse lives in the home. `false` = not an eligible spouse, whose age doesn't count
+     *  (24 CFR 206.55(c)(1)(iii)). Left out = lives there. */
+    spouseLivesInHome?: boolean | null;
+    /** The officer's own figure for how much the home's value changes in a year, in percent (3 = 3%; -10 to 15).
+     *  Asks for `HecmRecommendation.family`. */
+    homeGrowthPct?: number | null;
+    /** They are buying the home with this loan (24 CFR 206.44). `estimatedValue` is then the appraised value; the lesser of
+     *  the two is used. `lien1Balance` and `lien2Balance` don't count: the home comes free of them. */
+    purchase?: {
+        price?: number | null;
+        /** Already paid. Left out = none. */
+        earnestMoney?: number | null;
+        /** What they want to bring to closing, besides the earnest money: at most the price less the earnest money. More than is
+         *  needed keeps the rest of the loan for later (Handbook 4000.1, "HECM For Purchase", Monetary Investment). Less than is
+         *  needed, or left out = what is needed. */
+        cashToClose?: number | null;
+    } | null;
+    /** The loan replaces a reverse mortgage on the same home (24 CFR 206.53). It is the first mortgage, so its `balance` takes
+     *  the place of `lien1Balance`; `lien2Balance` still counts. Not together with `purchase`: HUD gives no credit there. */
+    existingReverse?: {
+        /** What pays it off today. */
+        balance?: number | null;
+        /** Its principal limit TODAY, with its growth, from the monthly statement; not the one of closing day. Left out = no `fiveTimes`. */
+        principalLimitNow?: number | null;
+        /** Its maximum claim amount. */
+        maxClaimAmount?: number | null;
+        /** The upfront insurance premium really paid on it, after any credit it had itself. */
+        upfrontMipPaid?: number | null;
+        /** At least one of its borrowers is a borrower on the new loan. `false` = no credit for the premium paid. */
+        sameBorrower?: boolean | null;
+    } | null;
+    /** The appraiser's estimate of the repairs HUD requires, in dollars. */
+    repairsEstimate?: number | null;
+    /** Some of each: a check every month and a line of credit. It is then the plan shown, and `distributionType` and
+     *  `targetMonthlyPayment` don't count. The check is for life, or for `termYears` when that is sent. */
+    mix?: {
+        monthlyPayment?: number | null;
+    } | null;
 }
 /** L1 — distribution-mode block. Every mode is populated for the L6 compare;
  *  `selected` echoes the caller's `distributionType` (null when none chosen). */
@@ -258,6 +299,120 @@ export interface HecmFixedRouting {
     available: boolean | null;
     reason: 'pl_utilization_at_or_above_60' | 'pl_utilization_below_60' | 'unknown';
 }
+/** Whose age the principal limit is worked out on (v0.5.0). The monthly payment and the LESA stay on the borrower's age. */
+export interface HecmPrincipalLimitAge {
+    age: number;
+    basedOn: 'borrower' | 'spouse';
+}
+/**
+ * What is left for the family if the loan is paid off from the home in a given year (v0.5.0), for the chosen plan.
+ * Whole dollars. The cost of selling isn't in it. `homeGrowthPct` is the officer's own figure, not HUD's.
+ */
+export interface HecmFamily {
+    homeGrowthPct: number;
+    /** Years 1 to 25, in order. `left` = homeValue - balance, never below 0 (no personal liability, 24 CFR 206.27(b)(8)). */
+    years: Array<{
+        year: number;
+        homeValue: number;
+        balance: number;
+        left: number;
+    }>;
+}
+/**
+ * A home bought with the loan (v0.5.0). price = earnest money + towardPrice + cashToClose, to the dollar when they are whole
+ * dollars. Handbook 4000.1, "Borrower's Funds to Close"; 24 CFR 206.44(a).
+ */
+export interface HecmPurchase {
+    price: number;
+    earnestMoney: number;
+    /** What the loan pays toward the price, after its own costs and set-asides. */
+    towardPrice: number;
+    /** What they bring to closing, besides the earnest money: what is needed, or more when they want to. */
+    cashToClose: number;
+    /** The least they must bring. Less than `cashToClose` = they bring more, and the rest of the loan is in `estNetAvailable`. */
+    leastCashToClose: number;
+}
+/** A reverse mortgage that replaces one (v0.5.0). Handbook 4000.1, "HECM-to-HECM Refinance"; 24 CFR 206.53. */
+export interface HecmReplacement {
+    /** The upfront premium after the credit, and the credit itself. */
+    premiumDue: number;
+    premiumCredit: number;
+    /**
+     * HUD's "five times" test. It says ONLY whether the amounts let the borrower skip counseling; HUD has other conditions for
+     * that. It NEVER says whether the loan is allowed. HUD's own texts give two readings of the number: at most `notMetUpTo`
+     * (5 x the cost) both say no, above `metAbove` (6 x) both say yes, between them `not_confirmed`.
+     * Null: `principalLimitNow` wasn't sent.
+     */
+    fiveTimes: {
+        result: 'met' | 'not_met' | 'not_confirmed';
+        /** The new principal limit less the old loan's of today. Can be below 0. */
+        increase: number;
+        /** The closing costs and the premium due. */
+        cost: number;
+        notMetUpTo: number;
+        metAbove: number;
+    } | null;
+}
+/** Repairs HUD requires (v0.5.0). Handbook 4000.1, "Repair Set-Asides"; 24 CFR 206.19(f)(1), 206.47. */
+export interface HecmRepairs {
+    estimate: number;
+    /** 150% of the estimate, kept back from the loan; 0 when they must be done before closing. */
+    setAside: number;
+    when: 'after_closing' | 'before_closing' | 'none';
+    /** Why before closing: over 15% of the maximum claim amount, or a purchase (the seller does them). */
+    beforeClosingBecause: 'over_15_percent' | 'purchase' | null;
+    /** The lender's repair fee is NOT in the figures. HUD allows up to the greater of $50 and 1.5% of the amount advanced. */
+    lenderFee: {
+        included: false;
+        maxPct: number;
+        orDollarsIfMore: number;
+    };
+}
+/** A check every month and a line of credit (v0.5.0). 24 CFR 206.25(g). */
+export interface HecmMix {
+    /** True: the officer gave no payment, so the split is ours, half and half. No HUD rule says how to split; call it an example. */
+    example: boolean;
+    /** Held to the first-year limit. */
+    monthlyPayment: number;
+    /** Null = for life. */
+    termYears: number | null;
+    /** The line in all, and how much of it can be drawn in the first year. */
+    creditLine: number;
+    creditLineFirstYear: number;
+}
+/** A box of `HecmInput` that is needed and wasn't given, or can't be used as given (v0.5.0). */
+export type HecmMissingInput = 'ownerOccupied' | 'intentType' | 'estimatedValue' | 'spouseAge' | 'homeGrowthPct' | 'purchase.price' | 'purchase.earnestMoney' | 'purchase.cashToClose'
+/** sent together with `purchase` */
+ | 'existingReverse' | 'existingReverse.balance' | 'existingReverse.principalLimitNow' | 'existingReverse.maxClaimAmount' | 'existingReverse.upfrontMipPaid' | 'existingReverse.sameBorrower' | 'repairsEstimate' | 'mix.monthlyPayment';
+/**
+ * Why there is no answer (v0.5.0). `could_not_be_read` is NOT "doesn't fit": Property Engine was down, slow, or its
+ * answer made no sense. Say so, and offer to try again.
+ */
+export type HecmNoAnswer = {
+    reason: 'not_their_home';
+} | {
+    reason: 'age'; /** the youngest borrower's */
+    age: number;
+    minimumAge: number;
+}
+/** `minimumIsOurs`: the limit is ours, not HUD's. Never say HUD asks for it. */
+ | {
+    reason: 'equity';
+    equity: number;
+    minimumEquity: number;
+    minimumIsOurs: true;
+}
+/** What must be paid at closing or set aside is more than the loan allows. 0 = it fits exactly, and nothing is left. */
+ | {
+    reason: 'short';
+    cashToBring: number;
+} | {
+    reason: 'not_given';
+    missing: HecmMissingInput[];
+} | {
+    reason: 'could_not_be_read';
+    what: 'limits' | 'factor' | 'set_aside';
+};
 /**
  * The v1 core of a HECM recommendation — the intent-only envelope. This is the
  * exact subset the Rello M2B purchased-lead path reads and persists (as an
@@ -312,6 +467,18 @@ export interface HecmRecommendation extends HecmRecommendationCore {
      *  populates it. Absent/`undefined` ⇒ treat as `available: null` (no change to
      *  current behavior). See `HecmFixedRouting`. */
     hecmFixedRouting?: HecmFixedRouting;
+    /** Whose age the loan amount is worked out on (v0.5.0). Only when `spouseAge` was sent. */
+    principalLimitAge?: HecmPrincipalLimitAge;
+    /** What is left for the family, years 1 to 25 (v0.5.0). Only when `homeGrowthPct` was sent. */
+    family?: HecmFamily;
+    /** Only when `purchase` was sent (v0.5.0). `liensPaidOff` is then 0, and `costs.totalDeducted` has `towardPrice` in it. */
+    purchase?: HecmPurchase;
+    /** Only when `existingReverse` was sent (v0.5.0). `costs.upfrontMip` is then `premiumDue`. */
+    replacement?: HecmReplacement;
+    /** Only when `repairsEstimate` was sent (v0.5.0). `costs.totalFinanced` then has `setAside` in it. */
+    repairs?: HecmRepairs;
+    /** Only when `mix` was sent (v0.5.0). `distribution.selected` is then MODIFIED, and the balances are of this plan. */
+    mix?: HecmMix;
 }
 /**
  * Milo `/api/hecm/recommend` HTTP envelope. `data === null` on a 200 is a
@@ -323,6 +490,8 @@ export interface HecmRecommendResponse {
     success: boolean;
     data: HecmRecommendation | null;
     error?: string;
+    /** Beside `data`, on a 200 whose `data` is null: why (v0.5.0). Absent = an answer, or a Milo older than v0.5.0. */
+    noAnswer?: HecmNoAnswer;
 }
 /**
  * Published HECM education-content row, served by Rello's read API
