@@ -332,7 +332,16 @@ export interface HecmPrincipalLimitAge {
 export interface HecmFamily {
   homeGrowthPct: number;
   /** Years 1 to 25, in order. `left` = homeValue - balance, never below 0 (no personal liability, 24 CFR 206.27(b)(8)). */
-  years: Array<{ year: number; homeValue: number; balance: number; left: number }>;
+  years: Array<{
+    year: number;
+    homeValue: number;
+    balance: number;
+    left: number;
+    /** v0.6.0. What is open on the line of credit in that year, if they leave it: the chosen plan's own line, without what
+     *  the plan draws at closing or keeps for its payments, grown until then. In a year that `projection.growingLocTrajectory`
+     *  has, the same figure. 0 for a plan without a line. Not part of `left`: money nobody drew isn't owed. */
+    creditLine: number;
+  }>;
 }
 
 /**
